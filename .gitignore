@@ -1,9 +1,9 @@
-SOURCES/cbindgen-vendor.tar.xz
-SOURCES/nss-3.112.0-4.el8_2.src.rpm
-SOURCES/mochitest-python.tar.gz
-SOURCES/nss-3.112.0-1.el9_4.src.rpm
+SOURCES/firefox-153.8.0esr.processed-source.tar.xz
+SOURCES/nss-3.124.0-5.el9_6.src.rpm
 SOURCES/wasi-sdk-30.tar.gz
 SOURCES/wasm-component-ld-vendor.tar.xz
+SOURCES/cbindgen-vendor.tar.xz
+SOURCES/firefox-langpacks-153.8.0esr-20261120.tar.xz
+SOURCES/mochitest-python.tar.gz
+SOURCES/nss-3.124.0-5.el8_10.src.rpm
 SOURCES/wasm-tools-vendor.tar.xz
-SOURCES/firefox-153.7.0esr.processed-source.tar.xz
-SOURCES/firefox-langpacks-153.7.0esr-20261109.tar.xz
