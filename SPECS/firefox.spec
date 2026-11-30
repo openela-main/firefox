@@ -12,7 +12,6 @@
 %global run_firefox_tests 0
 %endif
 
-%ifarch x86_64
 %if 0%{?rhel} == 7
 # Disable debuginfo package and strip all binaries to avoid 4GB cpio limit
 %define _binary_payload w19T16.xzdio
@@ -25,7 +24,6 @@
     eu-strip --strip-all %{buildroot}%{mozappdir}/firefox-bin 2>/dev/null || strip --strip-all %{buildroot}%{mozappdir}/firefox-bin || : \
     eu-strip --strip-all %{buildroot}%{mozappdir}/firefox 2>/dev/null || strip --strip-all %{buildroot}%{mozappdir}/firefox || : \
     eu-strip --strip-all %{buildroot}%{mozappdir}/plugin-container 2>/dev/null || strip --strip-all %{buildroot}%{mozappdir}/plugin-container || :
-%endif
 %endif
 
 %{lua:
@@ -121,7 +119,7 @@ end}
 %global rust_version      1.84
 %global system_libjpeg    0
 %global system_libvpx     0
-%if 0%{?rhel} >= 9 && %{rhel_minor_version} > 5
+%if 0%{?rhel} >= 9 && %{rhel_minor_version} > 6
 %global system_drm        1
 %global system_gbm        1
 %else
@@ -195,7 +193,7 @@ end}
 
 Summary:              Mozilla Firefox Web browser
 Name:                 firefox
-Version:              153.7.0
+Version:              153.8.0
 Release:              1%{?dist}
 URL:                  https://www.mozilla.org/firefox/
 License:              MPLv1.1 or GPLv2+ or LGPLv2+
@@ -226,7 +224,7 @@ ExcludeArch:          aarch64 s390 ppc
 # Link to original tarball: https://archive.mozilla.org/pub/firefox/releases/%%{version}%%{?pre_version}/source/firefox-%%{version}%%{?pre_version}.source.tar.xz
 Source0:              firefox-%{version}%{?pre_version}%{?buildnum}.processed-source.tar.xz
 %if %{with langpacks}
-Source1:              firefox-langpacks-%{version}%{?pre_version}-20261109.tar.xz
+Source1:              firefox-langpacks-%{version}%{?pre_version}-20261120.tar.xz
 %endif
 Source2:              cbindgen-vendor.tar.xz
 Source3:              process-official-tarball
@@ -257,9 +255,9 @@ Source50:             wasi-sdk-30.tar.gz
 
 # Bundled libraries
 Source401:            nss-setup-flags-env.inc
-Source402:            nspr-4.36.0-2.el8_2.src.rpm
-Source403:            nss-3.112.0-4.el8_2.src.rpm
-Source404:            nss-3.112.0-1.el9_4.src.rpm
+Source402:            nspr-4.39.0-3.el8_10.src.rpm
+Source403:            nss-3.124.0-5.el8_10.src.rpm
+Source404:            nss-3.124.0-5.el9_6.src.rpm
 
 # ---- RHEL specific patches ---
 # -- Downstream only --
@@ -268,6 +266,7 @@ Patch03:              build-big-endian-errors.patch
 Patch04:              build-rhel7-lower-node-min-version.patch
 Patch05:              build-ppc64-abiv2.patch
 Patch06:              build-rhel7-nasm-dwarf.patch
+Patch07:              build-rhel7-lower-nasm-version.patch
 Patch08:              rhbz-2131158-webrtc-nss-fix.patch
 Patch09:              build-ffvpx.patch
 Patch10:              build-disable-gamepad.patch
@@ -300,7 +299,6 @@ Patch109:             mozilla-bmo1789216-disable-av1.patch
 Patch110:             build-libaom.patch
 Patch111:             av1-else-condition-add.patch
 Patch112:             mozilla-bmo2085342-icu-big-endian.patch
-# Expat rebase to 2.8.5, remove in 153.7
 
 # ML-DSA support
 # https://phabricator.services.mozilla.com/D262395
@@ -328,6 +326,14 @@ Patch201:             D224587.1728128070.diff
 Patch202:             D224588.1728128098.diff
 Patch203:             wasi.patch
 Patch204:             build-wasm32-wasip1.patch
+
+#ppc specific build issue fix
+Patch301:             ppc64-specific-buildFailure-fix.patch
+
+# Security fixes
+Patch400:             expat-cve-2026-115506.diff
+Patch401:             expat-cve-2026-118370.diff
+Patch402:             expat-cve-2026-117610.diff
 
 # ---- Test patches ----
 # Generate without context by
@@ -387,8 +393,6 @@ BuildRequires:        zip
 
 %if 0%{?rhel} == 7
 %if 0%{?use_python3_scl}
-BuildRequires:        rh-python38-python-devel
-BuildRequires:        rh-python38-python-setuptools
 BuildRequires:        scl-utils
 %endif
 BuildRequires:        findutils
@@ -426,8 +430,7 @@ BuildRequires:        cargo
 BuildRequires:        clang clang-libs llvm llvm-devel
 BuildRequires:        gcc
 BuildRequires:        gcc-c++
-BuildRequires:        python3-devel
-BuildRequires:        python3-setuptools
+BuildRequires:        python3.9
 BuildRequires:        rust
 %ifnarch ppc64
 BuildRequires:        httpd24-curl
@@ -1407,6 +1410,10 @@ echo "--------------------------------------------"
   # abiv2 version not available in RHEL7 ppc
   # TODO most likely not needed with system nss
 %patch -P5 -p1 -b .ppc64-abiv2
+  # Big-endian ppc64 (ELFv1) only: drops the ELFv2 sha512-p8.s asm and restricts
+  # the PPC GHASH platform path to ppc64le. Must NOT apply on ppc64le, where that
+  # code is little-endian and required.
+%patch -P301 -p1 -b .ppc64-specific-buildFailure-fix
   %endif
   %ifarch %{ix86}
   # -F dwarf not available in RHEL7's nasm
@@ -1451,6 +1458,9 @@ cat %{SOURCE38} | sed -e "s|LIBCLANG_RT_PLACEHOLDER|`pwd`/wasi-sdk-30/build/sysr
 
 %if 0%{?rhel} == 7 || (0%{?rhel} == 8 && %{rhel_minor_version} < 4)
 %patch -P109 -p1 -b .mozilla-bmo1789216-disable-av1
+# nasm on these releases is older than the 2.14 dav1d requires for its asm,
+# so build dav1d as C only (upstream dropped the --disable-av1 option in 153)
+%patch -P7 -p1 -b .build-rhel7-lower-nasm-version
 %endif
 %patch -P110 -p1 -b .libaom
 %patch -P111 -p1 -b .av1-else-condition-add
@@ -1483,6 +1493,11 @@ cat %{SOURCE38} | sed -e "s|LIBCLANG_RT_PLACEHOLDER|`pwd`/wasi-sdk-30/build/sysr
 %patch -P204 -p1 -b .wasm32-wasip1
 
 # ---- Security patches ----
+pushd parser/expat
+%patch -P400 -p0 -b .expat-cve-2026-115506
+%patch -P401 -p0 -b .expat-cve-2026-118370
+%patch -P402 -p1 -b .expat-cve-2026-117610
+popd
 
 %{__rm} -f .mozconfig
 %{__cp} %{SOURCE10} .mozconfig
@@ -1576,10 +1591,9 @@ echo "ac_add_options --disable-webrtc" >> .mozconfig
 echo "ac_add_options --disable-lto" >> .mozconfig
 %endif
 
-# AV1 requires newer nasm that was rebased in 8.4
-%if 0%{?rhel} == 7 || (0%{?rhel} == 8 && %{rhel_minor_version} < 4)
-echo "ac_add_options --disable-av1" >> .mozconfig
-%endif
+# Firefox 153 removed the --disable-av1 configure option. On releases whose
+# nasm predates the 2.14 dav1d asm requires, build-rhel7-lower-nasm-version.patch
+# builds dav1d as C only instead (see %%prep), so AV1 stays available.
 
 # api keys full path
 echo "ac_add_options --with-mozilla-api-keyfile=`pwd`/mozilla-api-key" >> .mozconfig
@@ -1774,7 +1788,6 @@ which g++
 which ld
 which nasm
 which node
-which python3
 which rustc
 which cargo
 # Bundled cbindgen
@@ -2187,6 +2200,14 @@ fi
 update-desktop-database &> /dev/null || :
 touch --no-create %{_datadir}/icons/hicolor &>/dev/null || :
 
+# RHEL-147877 Firefox 140 ESR does not recognize CA certificates added to the system trust store
+# Creating symlink of libnssckpi in /usr/lib64/firefox
+%if 0%{?rhel} == 7
+if [ -f /lib64/libnssckbi.so ]; then
+    ln -sf /lib64/libnssckbi.so /usr/lib64/firefox
+fi
+%endif
+
 %postun
 update-desktop-database &> /dev/null || :
 if [ $1 -eq 0 ] ; then
@@ -2270,9 +2291,12 @@ gtk-update-icon-cache %{_datadir}/icons/hicolor &>/dev/null || :
 #---------------------------------------------------------------------
 
 %changelog
-* Wed Nov 11 2026 Release Engineering <releng@openela.org> - 153.7.0
+* Mon Nov 30 2026 Release Engineering <releng@openela.org> - 153.8.0
 - Add debranding patches (Mustafa Gezen)
 - Add OpenELA default preferences (Louis Abel)
+
+* Fri Nov 20 2026 Jan Horak <jhorak@redhat.com> - 153.8.0-1
+- Update to 153.8.0 ESR
 
 * Mon Nov  9 2026 Jan Horak <jhorak@redhat.com> - 153.7.0-1
 - Update to 153.7.0 ESR
